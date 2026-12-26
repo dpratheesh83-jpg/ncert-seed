@@ -84,3 +84,47 @@ class Retriever:
     def topics(self, exam: str, subject: str, language: str) -> list[str]:
         target = collection_name(exam, subject, language)
         return sorted({chunk.topic for chunk in self.chunks if chunk.collection == target}, key=str.casefold)
+
+class VinavalVectorRetriever:
+    """Adapter for the linked app's app.core.vector_store interface.
+
+    The collection is selected by exam/subject/language and returns the same
+    Chunk+score contract as the local TF-IDF retriever.
+    """
+    def __init__(self, vector_store, threshold: float = MIN_RELEVANCE, score_mode: str = "distance"):
+        self.vector_store = vector_store
+        self.threshold = threshold
+        self.score_mode = score_mode
+
+    def search(self, exam: str, subject: str, language: str, query: str, limit: int = 3) -> list[tuple[Chunk, float]]:
+        if not _terms(query) or limit < 1:
+            return []
+        collection = self.vector_store.get_collection(exam, subject, language)
+        result = collection.query(query_texts=[query], n_results=limit)
+        ids = (result.get("ids") or [[]])[0] or []
+        docs = (result.get("documents") or [[]])[0] or []
+        metas = (result.get("metadatas") or [[]])[0] or []
+        raw_scores = (result.get("distances") or [[]])[0] or []
+        matches = []
+        for index, chunk_id in enumerate(ids):
+            if index >= len(docs) or index >= len(metas):
+                continue
+            metadata = metas[index] or {}
+            raw = float(raw_scores[index]) if index < len(raw_scores) and raw_scores[index] is not None else 0.0
+            score = raw if self.score_mode == "similarity" else max(0.0, 1.0 - raw)
+            if score < self.threshold:
+                continue
+            try:
+                chunk = Chunk.from_dict({"chunk_id": chunk_id, "collection": collection_name(exam, subject, language),
+                                         "topic": metadata.get("topic", "Uncategorized"), "content": docs[index]})
+            except ValueError:
+                continue
+            matches.append((chunk, min(1.0, score)))
+        return sorted(matches, key=lambda item: (-item[1], item[0].chunk_id))
+
+    def topics(self, exam: str, subject: str, language: str) -> list[str]:
+        collection = self.vector_store.get_collection(exam, subject, language)
+        result = collection.get(include=["metadatas"])
+        return sorted({meta["topic"] for meta in (result.get("metadatas") or [])
+                       if isinstance(meta, dict) and isinstance(meta.get("topic"), str) and meta["topic"].strip()},
+                      key=str.casefold)

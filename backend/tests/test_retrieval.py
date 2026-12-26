@@ -50,3 +50,23 @@ def test_cosine_ranking_prefers_relevant_chunk_and_honors_limit():
     assert len(result) == 1
     assert result[0][0].chunk_id == "relevant"
     assert 0 <= result[0][1] <= 1
+
+def test_vinaval_vector_adapter_maps_query_and_topic_metadata():
+    from app.services.retrieval import VinavalVectorRetriever
+    class Collection:
+        name = "neet_physics_en"
+        def query(self, **kwargs):
+            assert kwargs == {"query_texts":["velocity"], "n_results":3}
+            return {"ids":[["v1"]], "documents":[["Velocity is displacement per unit time."]],
+                    "metadatas":[[{"topic":"Motion"}]], "distances":[[0.1]]}
+        def get(self, **kwargs):
+            assert kwargs == {"include":["metadatas"]}
+            return {"metadatas":[{"topic":"Waves"},{"topic":"Motion"},{"topic":"Motion"}]}
+    class Store:
+        def get_collection(self, exam, subject, language):
+            assert (exam, subject, language) == ("NEET", "Physics", "en")
+            return Collection()
+    retriever = VinavalVectorRetriever(Store(), threshold=0.5, score_mode="distance")
+    results = retriever.search("NEET", "Physics", "en", "velocity")
+    assert results[0][0].chunk_id == "v1" and results[0][1] == 0.9
+    assert retriever.topics("NEET", "Physics", "en") == ["Motion", "Waves"]

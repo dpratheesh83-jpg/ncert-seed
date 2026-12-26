@@ -3,6 +3,32 @@ on:
   push:
   pull_request:
 jobs:
+  deployment-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+        env:
+          VINAVAL_JWT_SECRET: ci-only-test-secret-change-before-deploy
+  deploy-smoke:
+    runs-on: ubuntu-latest
+    env:
+      VINAVAL_PORT: 18080
+      VINAVAL_JWT_SECRET: ci-only-test-secret-change-before-deploy
+      VINAVAL_ADMIN_EMAILS: admin@example.com
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start Compose deployment
+        run: docker compose up --build -d
+      - name: Verify frontend-to-API path
+        run: |
+          trap 'docker compose down --volumes' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:18080/api/v1/health; then break; fi
+            sleep 2
+          done
+          curl -fsS 'http://localhost:18080/api/v1/topics?exam=NEET&subject=Physics&language=ta' | python -c "import json,sys; assert 'இயக்கம்' in json.load(sys.stdin)['topics']"
+          curl -fsS -X POST http://localhost:18080/api/v1/answers -H 'Content-Type: application/json' -d '{"exam":"NEET","subject":"Physics","language":"ta","question":"இடப்பெயர்ச்சி வெக்டர்"}' | python -c "import json,sys; d=json.load(sys.stdin); assert d['grounded'] and d['sources']"
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -26,6 +52,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        working-directory: frontend
+      - run: npm test
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
