@@ -1,6 +1,6 @@
-# Vinaval AI
+# ncert-seed
 
-A bilingual NCERT-aligned study companion inspired by Vinaval AI's exam/subject/language RAG architecture. Standalone mode uses local TF-IDF cosine retrieval; when integrated with the linked app's `app.core.vector_store`, `VINAVAL_RETRIEVAL_BACKEND=vinaval` uses its semantic collection query interface. Optional Gemini/Groq grounded generation is disabled by default and uses only retrieved chunks, with citation-ID validation and extractive fallback. Collection IDs follow the app convention: lowercase `neet_physics_en`, `jee_mathematics_ta`, etc.
+A bilingual NCERT-aligned study companion inspired by AI's exam/subject/language RAG architecture. Standalone mode uses local TF-IDF cosine retrieval; when integrated with the linked app's `app.core.vector_store`, `VINAVAL_RETRIEVAL_BACKEND=vinaval` uses its semantic collection query interface. Optional Gemini/Groq grounded generation is disabled by default and uses only retrieved chunks, with citation-ID validation and extractive fallback. Collection IDs follow the app convention: lowercase `neet_physics_en`, `jee_mathematics_ta`, etc.
 
 ## Requirements
 
